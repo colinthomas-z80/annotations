@@ -71,7 +71,7 @@ def make_inference_job(m, coinc_f, coincident_events_file, category):
                     coinc_f: {"remote_name": coincident_events_file.split('/')[-1]}
                 },
             semantic_category=category,
-            cores=8,
+            cores=12,
             outputs = {output: {"remote_name": f"inference_{data_file_number}_{chunk_number}_{segment}.hdf"}}
         )
         m.submit(t)
@@ -100,13 +100,13 @@ def main():
     parser.add_argument("--name", type=str, default=f"vine-regulated-ligo-{getpass.getuser()}",
                         help="name to assign to the manager, used by factory.sh to find it")
     parser.add_argument("--port", type=int, default=9129, help="port for the manager, 0 for any")
-    parser.add_argument("--window", type=int, default=2, help="subgraph-window: subgraphs in flight at once")
+    parser.add_argument("--window", type=int, default=6, help="subgraph-window: subgraphs in flight at once")
     parser.add_argument("--signal-interval", type=float, default=0,
                         help="subgraph-signal-interval in seconds, 0 for automatic (the mean subgraph span)")
     parser.add_argument("--signal-confirm", type=int, default=2,
                         help="subgraph-signal-confirm: consecutive decisions needed to change the signal")
     parser.add_argument("--release", type=int, default=1, help="subgraph-release: workers drained per over-allocated decision")
-    parser.add_argument("--concurrency", type=int, default=4,
+    parser.add_argument("--concurrency", type=int, default=8,
                         help="peak tasks per subgraph (the inference tasks are only known once the coincidence returns)")
     args = parser.parse_args()
 

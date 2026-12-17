@@ -33,13 +33,13 @@ if __name__ == "__main__":
     )
     parser.add_argument("--replicas", type=int, default=1,
                         help="passes over the bands, each band a new subgraph per pass")
-    parser.add_argument("--window", type=int, default=2, help="subgraph-window: bands in flight at once")
+    parser.add_argument("--window", type=int, default=3, help="subgraph-window: bands in flight at once")
     parser.add_argument("--signal-interval", type=float, default=0,
                         help="subgraph-signal-interval in seconds, 0 for automatic (the mean band span)")
     parser.add_argument("--signal-confirm", type=int, default=2,
                         help="subgraph-signal-confirm: consecutive decisions needed to change the signal")
     parser.add_argument("--release", type=int, default=1, help="subgraph-release: workers drained per over-allocated decision")
-    parser.add_argument("--concurrency", type=int, default=0,
+    parser.add_argument("--concurrency", type=int, default=12,
                         help="peak tasks per band, 0 for the number of images in the band (its mProject tasks)")
 
     args = parser.parse_args()
@@ -83,7 +83,7 @@ if __name__ == "__main__":
                     inputs = raw_inputs,
                     outputs = {rimages:{"remote_name":rimages_name}},
                     semantic_category=category,
-                    disk=2000,
+                    disk=5000,
                     cores=12,
                     )
 
@@ -113,7 +113,7 @@ if __name__ == "__main__":
                                    },
                         semantic_category=category,
                         cores=1,
-                        disk=1000,
+                        disk=5000,
                         )
 
                 m.submit(t)
@@ -161,7 +161,7 @@ if __name__ == "__main__":
                         fitstbl:{"remote_name":f"fits_{data_dir[-1]}.tbl"}
                         },
                     semantic_category=category,
-                    disk=2000,
+                    disk=5000,
                     cores=12,
                     )
             m.submit(mdifffit)
@@ -193,7 +193,7 @@ if __name__ == "__main__":
                         } | projected_outputs,
                     outputs = {corrected:{"remote_name":f"corrected_{data_dir[-1]}"}},
                     semantic_category=category,
-                    disk=2000,
+                    disk=5000,
                     cores=12,
                     )
             m.submit(mbgexec)
@@ -206,7 +206,7 @@ if __name__ == "__main__":
                     inputs = {corrected:{"remote_name":f"{corrected_name}"}},
                     outputs = {cimages:{"remote_name":cimages_name}},
                     semantic_category=category,
-                    disk=2000,
+                    disk=5000,
                     cores=12,
                     )
             m.submit(mimgtbl_corrected)
@@ -223,7 +223,7 @@ if __name__ == "__main__":
                     outputs = {fitsoutput:{"remote_name":f"{data_dir[-1]}band.fits"}},
                     semantic_category=category,
                     semantic_output=True,
-                    disk=2000,
+                    disk=5000,
                     cores=12,
                     )
             m.submit(madd)
