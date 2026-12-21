@@ -5,6 +5,11 @@ import ndcctools.taskvine as vine
 import random
 import argparse
 import getpass
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tpheft import TaskVineBaseline
 
 
 if __name__ == "__main__":
@@ -44,6 +49,7 @@ if __name__ == "__main__":
         default=9123,
     )
 
+    TaskVineBaseline.add_arguments(parser)
     args = parser.parse_args()
 
     m = vine.Manager(port=args.port)
@@ -51,6 +57,8 @@ if __name__ == "__main__":
     
 
     m.tune("wait-for-workers", 5)
+    tpheft = TaskVineBaseline() if args.tpheft_profile or args.tpheft_list_tasks else None
+    submit = tpheft.submit if tpheft else m.submit
 #    m.tune("hungry-internal", 1)
  #   m.tune("hungry-minimum-factor",1)
   #  m.tune("hungry-minimum", 3)
@@ -98,8 +106,9 @@ if __name__ == "__main__":
             t.worker_selection_algorithm = 2
             individuals_outputs.append(output_file)
 
-            task_id = m.submit(t)
-            print(f"submitted task {t.id}: {t.command}")
+            submit(t)
+            if not tpheft:
+                print(f"submitted task {t.id}: {t.command}")
 
         merge_output = m.declare_temp() #m.declare_temp(f"chr{chr_num}n.tar.gz")
         merge = vine.Task(
@@ -110,7 +119,7 @@ if __name__ == "__main__":
             disk=5000,
             cores=12
         )
-        m.submit(merge)
+        submit(merge)
 
         sift_output = m.declare_temp() # m.declare_temp(f"sifted.SIFT.chr{chr_num}.txt")
         sift = vine.Task(
@@ -125,7 +134,7 @@ if __name__ == "__main__":
             priority=800,
             cores=12,
         )
-        m.submit(sift)
+        submit(sift)
 
         mut_output = m.declare_file(f"chr{chr_num}-EAS")
         mutation = vine.Task(
@@ -142,7 +151,7 @@ if __name__ == "__main__":
             priority=700,
             cores=12
         )
-        m.submit(mutation)
+        submit(mutation)
 
         frequency_output = m.declare_file(f"chr{chr_num}-EAS-freq")
         frequency = vine.Task(
@@ -160,7 +169,12 @@ if __name__ == "__main__":
             priority=600,
             cores=12,
         )
-        m.submit(frequency)
+        submit(frequency)
+
+    if tpheft:
+        tpheft.run(m, args)
+        if args.tpheft_list_tasks:
+            sys.exit(0)
 
         subgraph_priority += 100
 
