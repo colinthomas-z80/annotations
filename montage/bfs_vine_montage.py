@@ -5,6 +5,11 @@ import ndcctools.taskvine as vine
 import random
 import argparse
 import getpass
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tpheft import TaskVineBaseline
 
 
 if __name__ == "__main__":
@@ -28,6 +33,7 @@ if __name__ == "__main__":
         default=9123,
     )
 
+    TaskVineBaseline.add_arguments(parser)
     args = parser.parse_args()
 
     m = vine.Manager(port=args.port)
@@ -35,6 +41,8 @@ if __name__ == "__main__":
     
 
     m.tune("wait-for-workers", 5)
+    tpheft = TaskVineBaseline() if args.tpheft_profile or args.tpheft_list_tasks else None
+    submit = tpheft.submit if tpheft else m.submit
     #m.tune("hungry-internal", 1)
     #m.tune("attempt-schedule-depth", 300)
 
@@ -45,6 +53,8 @@ if __name__ == "__main__":
 
         import glob
         raw_input_names = glob.glob(f"{data_dir}/*")
+        if tpheft and not raw_input_names:
+            parser.error(f"TPHEFT requires the Montage input files in {data_dir}")
 
         raw_inputs = {}
         for f in raw_input_names:
@@ -62,7 +72,7 @@ if __name__ == "__main__":
                 cores=12,
                 )
 
-        m.submit(mimgtbl)
+        submit(mimgtbl)
 
         
         projected_outputs = {}
@@ -91,7 +101,7 @@ if __name__ == "__main__":
                     disk=1000,
                     )
 
-            m.submit(t)
+            submit(t)
 
 
         projected_name = f"projected_{data_dir[-1]}"
@@ -106,7 +116,7 @@ if __name__ == "__main__":
                 disk=5000,
                 cores=12,
                 )
-        m.submit(mimgtbl_projected)
+        submit(mimgtbl_projected)
 
         diffstbl_name = f"diffs_{data_dir[-1]}.tbl"
         diffstbl = m.declare_temp() # diffs_{data_dir[-1]}.tbl
@@ -119,7 +129,7 @@ if __name__ == "__main__":
                 disk=5000,
                 cores=12,
                 )
-        m.submit(moverlaps)
+        submit(moverlaps)
 
         diffs_name = f"diffs_{data_dir[-1]}"
 
@@ -139,7 +149,7 @@ if __name__ == "__main__":
                 disk=2000,
                 cores=12,
                 )
-        m.submit(mdifffit)
+        submit(mdifffit)
 
         correctionstbl_name = f"corrections_{data_dir[-1]}.tbl"
         correctionstbl = m.declare_temp() # corrections_{data_dir[-1]}.tbl
@@ -155,7 +165,7 @@ if __name__ == "__main__":
                 cores=12,
                 )
 
-        m.submit(mbgmodel)
+        submit(mbgmodel)
 
         corrected_name= f"corrected_{data_dir[-1]}"
         corrected = m.declare_temp() # corrected_{data_dir[-1]}
@@ -171,7 +181,7 @@ if __name__ == "__main__":
                 disk=2000,
                 cores=12,
                 )
-        m.submit(mbgexec)
+        submit(mbgexec)
 
         cimages_name = f"cimages_{data_dir[-1]}.tbl"
         cimages = m.declare_temp() # cimages_{data_dir[-1]}.tbl
@@ -184,7 +194,7 @@ if __name__ == "__main__":
                 disk=2000,
                 cores=12,
                 )
-        m.submit(mimgtbl_corrected)
+        submit(mimgtbl_corrected)
 
         fitsoutput = m.declare_file(f"{data_dir[-1]}band.fits") # jband.fits
 
@@ -199,7 +209,12 @@ if __name__ == "__main__":
                 disk=2000,
                 cores=12,
                 )
-        m.submit(madd)
+        submit(madd)
+
+    if tpheft:
+        tpheft.run(m, args)
+        if args.tpheft_list_tasks:
+            sys.exit(0)
 
     print(f"TaskVine listening for workers on {m.port}")
 

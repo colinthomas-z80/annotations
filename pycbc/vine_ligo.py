@@ -12,8 +12,7 @@ def make_inference_job(m, coinc_f, coincident_events_file):
         return
     
     deps = make_inference.make_scripts_ext(coincident_events_file, "wf")
-    data_file_number = coincident_events_file.split('_')[1][0]
-    chunk_number = coincident_events_file.split('_')[2][0]
+    data_file_number, chunk_number = make_inference.coincidence_ids(coincident_events_file)
 
     h1_data = m.declare_file(f"data/H1_strain_{data_file_number}.gwf")
     l1_data = m.declare_file(f"data/L1_strain_{data_file_number}.gwf")

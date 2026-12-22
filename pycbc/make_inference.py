@@ -4,11 +4,17 @@ import os
 import numpy as np
 
 
-def make_scripts_ext(coincident_events_file, output_dir):
-    coincidents = list(csv.DictReader(open(coincident_events_file)))
+def coincidence_ids(coincident_events_file):
+    stem = os.path.basename(coincident_events_file).removesuffix("_coincident_events.csv")
+    _, data_file_number, chunk_number = stem.rsplit("_", 2)
+    return data_file_number, chunk_number
 
-    data_file_number = coincident_events_file.split('_')[1][0]
-    chunk_number = coincident_events_file.split('_')[2][0]
+
+def make_scripts_ext(coincident_events_file, output_dir):
+    with open(coincident_events_file, newline="") as events:
+        coincidents = list(csv.DictReader(events))
+
+    data_file_number, chunk_number = coincidence_ids(coincident_events_file)
 
     base = 1126259400
     segment_id = 0

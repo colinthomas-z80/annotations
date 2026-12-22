@@ -1,22 +1,26 @@
 import ndcctools.taskvine as vine
 import argparse
 import numpy as np
-import subprocess
 import os
-import csv
 import make_inference
+import sys
+from functools import partial
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tpheft import TaskVineBaseline
             
 #env_get = "source ~/.bashrc ; "  + "source /groups/dthain/users/cthoma26/annotations/pycbc/env/bin/activate ;"
 env_get = "source /groups/dthain/users/cthoma26/annotations/pycbc/env/bin/activate ;"
 
-def make_inference_job(m, coinc_f, coincident_events_file, category):
-    coincidents = list(csv.DictReader(open(coincident_events_file)))
-    if len(coincidents) == 0:
-        return
-    
+def make_inference_job(m, coinc_f, coincident_events_file, tpheft=None):
     deps = make_inference.make_scripts_ext(coincident_events_file, "wf")
-    data_file_number = coincident_events_file.split('_')[1][0]
-    chunk_number = coincident_events_file.split('_')[2][0]
+    if not deps:
+        return
+
+    data_file_number, chunk_number = make_inference.coincidence_ids(coincident_events_file)
+    submit_inference = partial(tpheft.submit, stage="inference") if tpheft else m.submit
+    submit_collection = partial(tpheft.submit, stage="collection") if tpheft else m.submit
 
     h1_data = m.declare_file(f"data/H1_strain_{data_file_number}.gwf")
     l1_data = m.declare_file(f"data/L1_strain_{data_file_number}.gwf")
@@ -50,7 +54,7 @@ def make_inference_job(m, coinc_f, coincident_events_file, category):
             cores=12,
             outputs = {output: {"remote_name": f"inference_{data_file_number}_{chunk_number}_{segment}.hdf"}}
         )
-        m.submit(t)
+        submit_inference(t)
 
     if len(inference_outputs):
         collect_inferences = vine.Task(
@@ -65,7 +69,9 @@ def make_inference_job(m, coinc_f, coincident_events_file, category):
                     cores=4,
                     priority=1,
                 )
-        m.submit(collect_inferences)
+        submit_collection(collect_inferences)
+    if tpheft:
+        tpheft.dispatch_new_tasks(m, {coinc_f: os.path.getsize(coincident_events_file)})
 
 def main():
     parser = argparse.ArgumentParser(description="TaskVine Gravitational Wave Analysis")
@@ -73,6 +79,8 @@ def main():
     parser.add_argument("--match-template-range", type=str, required=True, help="Range of templates to search, e.g., '5-10'")
     parser.add_argument("--template-step", type=float, default=1.0, help="Step size for template masses")
     parser.add_argument("--template-split", type=int, default=0, help="Number of templates to process per job")
+    parser.add_argument("--port", type=int, default=9129, help="Manager port (0 selects a free port)")
+    TaskVineBaseline.add_arguments(parser)
     args = parser.parse_args()
 
     if args.template_split == 0:
@@ -81,9 +89,13 @@ def main():
 
     data_files = [f for f in os.listdir(args.data_dir) if f.endswith(".hdf5")]
 
-    m = vine.Manager(port=9129)
+    m = vine.Manager(port=args.port)
 
     m.tune("wait-for-workers",10)
+    tpheft = TaskVineBaseline() if args.tpheft_profile or args.tpheft_list_tasks else None
+    submit = tpheft.submit if tpheft else m.submit
+    if tpheft:
+        data_files.sort()
     #m.tune("hungry-internal",True)
     #m.tune("hungry-minimum-factor", 1)
     #m.tune("hungry-minimum", 10)
@@ -95,8 +107,6 @@ def main():
     pycbc_virtualenv = "/groups/dthain/users/cthoma26/annotations/pycbc/env"
 
     match_outputs = {}
-
-    semantic_categories = 10000
 
     for data_file in data_files:
         data_path = os.path.join(args.data_dir, data_file)
@@ -128,14 +138,9 @@ def main():
                 match_outputs[data_file] += [output_file]
             else:
                 match_outputs[data_file] = [output_file]
-            m.submit(t)
+            submit(t)
 
-        semantic_categories -= 1
-            
-    semantic_categories = 10000
-
-    coincident_outputs = []
-    coinc_prio = {}
+    coincident_outputs = set()
     for data_file in data_files:
         for chunk_id, template_chunk in enumerate(template_chunks):
             if data_file.split('_')[0] == "L1":
@@ -159,10 +164,13 @@ def main():
                     priority=500,
                     #disk=5000,
                 )
-                coincident_outputs.append(coincident_output_file)
-                coinc_prio[coincident_output_file] = semantic_categories
-                m.submit(t_coincidence)
-        semantic_categories -= 1
+                coincident_outputs.add(coincident_output_file)
+                submit(t_coincidence)
+    if tpheft:
+        tpheft.run(m, args, dynamic_stages=("inference", "collection"))
+        if args.tpheft_list_tasks:
+            return
+        print(f"TaskVine listening for workers on {m.port}", flush=True)
 
     print("Waiting for tasks to complete...")
     while not m.empty():
@@ -173,7 +181,7 @@ def main():
                 for (output, x, y) in t._tracked_outputs:
                     if output in coincident_outputs:
                         print(f"Coincident events file generated: {output.source()}")
-                        make_inference_job(m, output, output.source(), coinc_prio[output])
+                        make_inference_job(m, output, output.source(), tpheft)
 
     print("all tasks complete!")
 
